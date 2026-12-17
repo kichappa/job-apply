@@ -1,8 +1,13 @@
 """Application tracker: JSONL source of truth + auto-exported CSV and XLSX.
 
 usage:
-  tracker.py add '<json>'            upsert one job (key = id, else derived from url, else company+title)
+  tracker.py add '<json>'            upsert one job (key = id, else derived from url, else company+title).
+                                     A job already logged from another board (same company + title + req_id)
+                                     is merged into that row, never added twice: prints "dup <id>".
+  tracker.py check '<json>'          is this job already logged? prints "dup <id> <status>" or "new"
+  tracker.py dupes                   pairs of rows that look like the same job (review, then merge by hand)
   tracker.py set <id> key=value ...  update fields on one job
+  tracker.py add --new '<json>'      add even if it looks like a duplicate (different location, say)
   tracker.py list [status]           compact listing (newest last)
   tracker.py summary                 counts per status
   tracker.py export                  rewrite CSV/XLSX from the JSONL
@@ -10,12 +15,12 @@ usage:
 Files live in config.log_dir (default ~/.job-apply): applications.jsonl / .csv / .xlsx
 Every add/set re-exports CSV and XLSX automatically.
 """
-import csv, datetime, hashlib, json, os, sys
+import csv, datetime, hashlib, json, os, re, sys
 from pathlib import Path
 
 CFG = Path(os.environ.get("JOB_APPLY_HOME", Path.home() / ".job-apply"))
 COLS = ["id", "date_applied", "status", "company", "title", "req_id", "location", "pay", "ats",
-        "url", "resume_file", "resume_version", "fit", "callback_stars", "callback", "source_answer",
+        "url", "board", "also_on", "resume_file", "resume_version", "fit", "callback_stars", "callback", "source_answer",
         "account", "express", "blocker", "notes", "updated"]
 
 
@@ -54,6 +59,69 @@ def save(rows):
 def make_id(r):
     basis = r.get("url") or (r.get("company", "") + "|" + r.get("title", "") + "|" + r.get("req_id", ""))
     return hashlib.sha1(basis.lower().encode()).hexdigest()[:8]
+
+
+# --- one job, many boards ------------------------------------------------------------------------------------
+# The same internship shows up on Simplify, Handshake, Wellfound and the employer's own ATS under different URLs, so
+# the URL alone cannot tell two rows apart. A job is "the same" when the company matches and either the req_id
+# matches or (lacking req_ids on one side) the title matches after dropping season/year/"intern" noise.
+AGGREGATORS = re.compile(r"(simplify\.jobs|joinhandshake\.com|wellfound\.com|angel\.co|linkedin\.com|indeed\.com|"
+                         r"github\.com|glassdoor\.com|ziprecruiter\.com)", re.I)
+CO_NOISE = re.compile(r"\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|company|plc|gmbh|lp|the)\b")
+TITLE_NOISE = re.compile(r"\b((summer|fall|spring|winter|autumn)\s*)?(20\d\d|\d\d)\b|\b(summer|fall|spring|winter)\b|"
+                         r"\b(intern(ship)?s?|co-?op|student|program|position|role|opportunity)\b|\(.*?\)")
+
+
+def norm_company(c):
+    c = re.sub(r"[^a-z0-9 ]", " ", (c or "").lower().replace("&", " and "))
+    return " ".join(CO_NOISE.sub(" ", c).split())
+
+
+def norm_title(t):
+    t = TITLE_NOISE.sub(" ", (t or "").lower())
+    t = re.sub(r"\bengineering\b", "engineer", re.sub(r"[^a-z0-9+# ]", " ", t))
+    return " ".join(t.split())
+
+
+def norm_req(q):
+    return re.sub(r"[^a-z0-9]", "", str(q or "").lower())
+
+
+def same_job(a, b):
+    if a.get("url") and a.get("url") == b.get("url"):
+        return True
+    if not a.get("company") or norm_company(a.get("company")) != norm_company(b.get("company")):
+        return False
+    qa, qb = norm_req(a.get("req_id")), norm_req(b.get("req_id"))
+    if qa and qb:
+        return qa == qb
+    return bool(norm_title(a.get("title"))) and norm_title(a.get("title")) == norm_title(b.get("title"))
+
+
+def find_dup(rows, r):
+    for old in rows.values():
+        if old["id"] != r.get("id") and same_job(r, old):
+            return old
+    return None
+
+
+def merge_dup(old, r):
+    """Fold a sighting from another board into the existing row without disturbing its status."""
+    boards = [b for b in (old.get("also_on") or "").split(", ") if b]
+    b = r.get("board")
+    if b and b != old.get("board") and b not in boards:
+        boards.append(b)
+    if boards:
+        old["also_on"] = ", ".join(boards)
+    # Prefer the employer's own posting over an aggregator link.
+    if r.get("url") and (not old.get("url") or (AGGREGATORS.search(old["url"]) and not AGGREGATORS.search(r["url"]))):
+        if old.get("url"):
+            old["notes"] = ((old.get("notes") or "") + f" | {old.get('board') or 'listing'}: {old['url']}").strip(" |")
+        old["url"] = r["url"]
+    for k, v in r.items():   # fill gaps only: never overwrite status, fit, blockers already recorded
+        if v not in (None, "") and old.get(k) in (None, "") and k not in ("id", "board", "url"):
+            old[k] = v
+    return old
 
 
 def stars(n):
@@ -126,9 +194,26 @@ def main(a):
         print(__doc__); return
     rows = load(); cmd = a[0]
     if cmd == "add":
-        r = norm(json.loads(a[1])); old = rows.get(r["id"], {})
+        force = a[1] == "--new"
+        raw = json.loads(a[2] if force else a[1]); r = norm(dict(raw))
+        dup = None if (force or "id" in raw or r["id"] in rows) else find_dup(rows, r)
+        if dup:
+            rows[dup["id"]] = norm(merge_dup(dup, r)); save(rows)
+            print("dup", dup["id"], dup.get("status", ""), dup.get("company", ""), "|", dup.get("title", ""),
+                  "| also_on:", dup.get("also_on", "")); return
+        old = rows.get(r["id"], {})
         old.update({k: v for k, v in r.items() if v not in (None, "")}); rows[r["id"]] = norm(old)
         save(rows); print("ok", r["id"], old.get("status", ""), old.get("company", ""), "|", old.get("title", ""))
+    elif cmd == "check":
+        r = json.loads(a[1]); r.setdefault("id", make_id(r))
+        hit = rows.get(r["id"]) or find_dup(rows, r)
+        print(f"dup {hit['id']} {hit.get('status', '')} | {hit.get('company', '')} | {hit.get('title', '')}" if hit else "new")
+    elif cmd == "dupes":
+        vals = list(rows.values())
+        for i, x in enumerate(vals):
+            for y in vals[i + 1:]:
+                if same_job(x, y):
+                    print(x["id"], "~", y["id"], "|", x.get("company", ""), "|", x.get("title", ""), "/", y.get("title", ""))
     elif cmd == "set":
         r = rows[a[1]]
         for kv in a[2:]:
