@@ -66,12 +66,15 @@ It works in its own off-screen windows, so your tabs stay yours.
 
 5 commands. The full procedure is in [SKILL.md](./SKILL.md).
 
-1. **`/job-apply init [edge|chrome]`**: turns on remote debugging in your browser and connects to it. You click
-   **Allow** once.
+1. **`/job-apply init [edge|edge-beta|chrome|chrome-beta|...] [profile <name>]`**: picks the browser and profile you
+   apply from, turns on remote debugging, restarts that browser (only that one) so off-screen work windows keep
+   rendering, and connects to it. You click **Allow** once.
 2. **`/job-apply config`**: points the skill at your resume folder (the newest PDF wins) and saves your standing
    answers: work authorization, EEO, how-you-heard, companies to skip or cap.
-3. **`/job-apply discover <hub>`**: searches `linkedin`, `simplify`, `handshake`, or `greenhouse:<co>` /
-   `lever:<co>` / `ashby:<co>` / `workday:<url>`, and ranks each job by fit and callback chance against your resume.
+3. **`/job-apply discover <hub>[,<hub>...]`**: searches `linkedin`, `simplify` (including its GitHub internship
+   lists), your school's `handshake`, `wellfound`, or `greenhouse:<co>` / `lever:<co>` / `ashby:<co>` /
+   `workday:<url>`, for the season and countries you set, and ranks each job by fit and callback chance against your
+   resume. A job already found on another hub is recognized and never listed or applied to twice.
 4. **`/job-apply apply [express] <jobs>`**: fills each application end to end. It creates accounts, reads
    verification codes from your mail, and fixes what Simplify gets wrong.
    - **Standard:** leaves consent, attestation and e-signature boxes for you, then hands you one checklist.
@@ -82,7 +85,8 @@ It works in its own off-screen windows, so your tabs stay yours.
 ## What you get
 
 1. **A log you can sort.** `applications.xlsx` and `.csv`, rewritten on every change. Each row has the date,
-   company, role, status, resume file and version hash, fit, callback ★ rating, and blockers.
+   company, role, status, the hub it was found on and the other hubs it appeared on, resume file and version hash,
+   fit, callback ★ rating, and blockers. Point `log_dir` at a new folder to start a fresh sheet for a new season.
 2. **Clean sources.** Tracking parameters are stripped from every link. "How did you hear" never says LinkedIn
    unless Easy Apply was the only route.
 3. **Encrypted passwords.** New ATS accounts get random 18-character passwords, encrypted with Windows DPAPI.

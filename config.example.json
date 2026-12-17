@@ -1,10 +1,10 @@
 {
   "resume_dir": "%USERPROFILE%\\Documents\\Resume",
   "resume_glob": "*.pdf",
-  "log_dir": "%USERPROFILE%\\Documents\\Resume",
+  "log_dir": "%USERPROFILE%\\Documents\\Resume\\applications\\summer2027",
   "account_email": "you@university.edu",
   "mail_url": "https://outlook.cloud.microsoft/mail/",
-  "browser": { "name": "edge", "session": "job" },
+  "browser": { "name": "edge", "session": "job", "profile_directory": "Default" },
 
   "profile": {
     "legal_name": "First Middle Last",
@@ -20,6 +20,7 @@
   "answers": {
     "source": "Simplify (else Campus / University job board)",
     "authorized_to_work_us": "Yes",
+    "authorized_to_work_canada": "No (would need a Canadian work permit)",
     "sponsorship_now_or_future": "Yes",
     "sponsorship_for_this_internship_only": "No (CPT)",
     "visa": "F-1",
@@ -37,8 +38,14 @@
     "queries": ["computer vision intern 2027", "GPU kernel intern", "CUDA intern PhD"],
     "keywords": ["CUDA", "GPU", "3D", "reconstruction", "calibration", "PhD"],
     "location": "United States",
+    "locations": ["United States", "Canada"],
     "season": "Summer 2027",
     "level": "PhD intern"
+  },
+
+  "hubs": {
+    "handshake": "https://<school>.joinhandshake.com/stu/postings",
+    "wellfound": "https://wellfound.com/jobs"
   },
 
   "rules": {
