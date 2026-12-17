@@ -98,7 +98,8 @@ if ($Profile) {
   else { "FAILED: no $Browser profile called '$Profile'. Choices:"; $profiles | Sort-Object Folder | Format-Table -AutoSize | Out-String -Stream | Where-Object { $_ }; exit 1 }
   "== profile: $profName ($profDir)"
 }
-$profArg = if ($profDir) { @("--profile-directory=$profDir") } else { @() }
+# Quoted: Start-Process joins arguments with spaces unquoted, so "Profile 2" would split into folder "Profile" + URL "2".
+$profArg = if ($profDir) { @("--profile-directory=`"$profDir`"") } else { @() }
 function Open-InBrowser([string]$url) { if ($exe) { Start-Process $exe -ArgumentList (@($profArg) + $url) } }
 
 $flags = '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows',
